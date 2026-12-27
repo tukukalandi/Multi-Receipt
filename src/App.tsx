@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
-import { 
-  FileText, 
-  Grid, 
-  FileType, 
-  Layers, 
-  Scissors, 
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  FileText,
+  Grid,
+  FileType,
+  Layers,
+  Scissors,
   FileCode,
   Image as ImageIcon,
   FileSpreadsheet,
@@ -18,13 +18,14 @@ import {
   X,
   Search,
   ArrowRight,
+  ArrowLeft,
   FileImage,
-  ChevronRight,
-  Sparkles,
-  Layers2
+  Receipt,
+  LayoutGrid,
 } from 'lucide-react';
 import { cn } from './lib/utils';
 import MultiReceipt from './components/MultiReceipt';
+import ACG17Receipt from './components/ACG17Receipt';
 import PdfToWord from './components/PdfToWord';
 import PdfMerger from './components/PdfMerger';
 import PdfSplitter from './components/PdfSplitter';
@@ -32,121 +33,253 @@ import WordToPdf from './components/WordToPdf';
 import ImageConverter from './components/ImageConverter';
 import WordToExcel from './components/WordToExcel';
 import ExcelToWord from './components/ExcelToWord';
-import ImageToPdf, { ImageToPdfPreset } from './components/ImageToPdf';
+import ImageToPdf from './components/ImageToPdf';
 
-export type Tab = 
-  | 'receipts' 
+export type Tab =
+  | 'home'
+  | 'receipts'
+  | 'acg17'
   | 'jpg2pdf'
   | 'png2pdf'
   | 'img2pdf'
-  | 'pdf2word' 
-  | 'word2pdf' 
-  | 'pdfmerge' 
-  | 'pdfsplit' 
-  | 'imgconvert' 
-  | 'word2excel' 
-  | 'excel2word';
+  | 'pdf2word'
+  | 'word2pdf'
+  | 'pdfmerge'
+  | 'pdfsplit'
+  | 'word2excel'
+  | 'excel2word'
+  | 'imgconvert';
 
-interface ConverterItem {
-  id: Tab;
+type ToolCategory =
+  | 'Postal Receipts'
+  | 'Image to PDF'
+  | 'PDF Tools'
+  | 'Word & Excel'
+  | 'Image Format';
+
+interface ToolItem {
+  id: Exclude<Tab, 'home'>;
   title: string;
   description: string;
-  category: 'Image to PDF' | 'PDF Tools' | 'Word & Excel' | 'Image Format';
+  formatLabel: string;
+  category: ToolCategory;
   icon: React.ReactNode;
-  badge?: string;
+  cardClass: string;
+  iconWrapClass: string;
+  titleClass: string;
+  dividerClass: string;
+  accentClass: string;
+  arrowClass: string;
+  ringClass: string;
 }
 
-const ALL_CONVERTERS: ConverterItem[] = [
-  // Image to PDF Converters (New)
+const CATEGORIES: ToolCategory[] = [
+  'Postal Receipts',
+  'Image to PDF',
+  'PDF Tools',
+  'Word & Excel',
+  'Image Format',
+];
+
+const ALL_TOOLS: ToolItem[] = [
+  // Postal Receipts
+  {
+    id: 'receipts',
+    title: 'Multi-Receipt Printer',
+    description: 'Arrange multiple postal receipts into 4-in-1, 6-in-1, or 2×2 A4 sheets for paper-saving printing.',
+    formatLabel: 'PDF · A4 Layout',
+    category: 'Postal Receipts',
+    icon: <Grid size={22} />,
+    cardClass: 'bg-amber-50 border-amber-200 hover:bg-amber-100/80 hover:border-amber-400',
+    iconWrapClass: 'bg-amber-500 text-white shadow-xs',
+    titleClass: 'text-amber-950',
+    dividerClass: 'border-amber-200/70',
+    accentClass: 'text-amber-800',
+    arrowClass: 'text-amber-400 group-hover:text-amber-700',
+    ringClass: 'focus-visible:ring-amber-500',
+  },
+  {
+    id: 'acg17',
+    title: 'ACG-17 Receipt',
+    description: 'Fill in Department of Posts A.C.G.-17 receipt details with live A4 preview and instant PDF download.',
+    formatLabel: 'Form · A4 PDF',
+    category: 'Postal Receipts',
+    icon: <Receipt size={22} />,
+    cardClass: 'bg-orange-50 border-orange-200 hover:bg-orange-100/80 hover:border-orange-400',
+    iconWrapClass: 'bg-orange-500 text-white shadow-xs',
+    titleClass: 'text-orange-950',
+    dividerClass: 'border-orange-200/70',
+    accentClass: 'text-orange-800',
+    arrowClass: 'text-orange-400 group-hover:text-orange-700',
+    ringClass: 'focus-visible:ring-orange-500',
+  },
+
+  // Image to PDF
   {
     id: 'jpg2pdf',
-    title: 'JPG / JPEG to PDF Converter',
-    description: 'Convert JPG and JPEG photos or scanned documents into clean, multi-page PDFs.',
+    title: 'JPG / JPEG to PDF',
+    description: 'Convert JPG and JPEG photos or scanned documents into crisp, multi-page PDF files with page reordering.',
+    formatLabel: 'JPG / JPEG → PDF',
     category: 'Image to PDF',
-    icon: <FileImage size={20} className="text-red-600" />,
-    badge: 'New'
+    icon: <FileImage size={22} />,
+    cardClass: 'bg-red-50 border-red-200 hover:bg-red-100/80 hover:border-red-400',
+    iconWrapClass: 'bg-red-600 text-white shadow-xs',
+    titleClass: 'text-red-950',
+    dividerClass: 'border-red-200/70',
+    accentClass: 'text-red-700',
+    arrowClass: 'text-red-400 group-hover:text-red-700',
+    ringClass: 'focus-visible:ring-red-500',
   },
   {
     id: 'png2pdf',
-    title: 'PNG to PDF Converter',
-    description: 'Convert PNG graphics, digital forms, and pictures into high quality PDF files.',
+    title: 'PNG to PDF',
+    description: 'Turn PNG graphics, digital forms, and screenshots into high-resolution print-ready PDF documents.',
+    formatLabel: 'PNG → PDF',
     category: 'Image to PDF',
-    icon: <FileImage size={20} className="text-red-600" />,
-    badge: 'New'
+    icon: <FileImage size={22} />,
+    cardClass: 'bg-rose-50 border-rose-200 hover:bg-rose-100/80 hover:border-rose-400',
+    iconWrapClass: 'bg-rose-500 text-white shadow-xs',
+    titleClass: 'text-rose-950',
+    dividerClass: 'border-rose-200/70',
+    accentClass: 'text-rose-700',
+    arrowClass: 'text-rose-400 group-hover:text-rose-700',
+    ringClass: 'focus-visible:ring-rose-500',
   },
   {
     id: 'img2pdf',
     title: 'All Images to PDF',
-    description: 'Combine mixed JPG, JPEG, and PNG images into a single sorted PDF document.',
+    description: 'Combine mixed JPG, JPEG, and PNG images into a single sorted PDF with custom margins and page sizes.',
+    formatLabel: 'Images → PDF',
     category: 'Image to PDF',
-    icon: <ImageIcon size={20} className="text-red-600" />,
-    badge: 'New'
+    icon: <ImageIcon size={22} />,
+    cardClass: 'bg-fuchsia-50 border-fuchsia-200 hover:bg-fuchsia-100/80 hover:border-fuchsia-400',
+    iconWrapClass: 'bg-fuchsia-600 text-white shadow-xs',
+    titleClass: 'text-fuchsia-950',
+    dividerClass: 'border-fuchsia-200/70',
+    accentClass: 'text-fuchsia-700',
+    arrowClass: 'text-fuchsia-400 group-hover:text-fuchsia-700',
+    ringClass: 'focus-visible:ring-fuchsia-500',
   },
 
-  // Document & PDF Tools
+  // PDF Tools
   {
     id: 'pdf2word',
-    title: 'PDF to Word Converter',
-    description: 'Convert PDF files into fully editable Microsoft Word (.docx) documents.',
+    title: 'PDF to Word',
+    description: 'Extract text from PDF documents and convert them into fully editable Microsoft Word files.',
+    formatLabel: 'PDF → DOCX',
     category: 'PDF Tools',
-    icon: <FileType size={20} className="text-blue-600" />
+    icon: <FileType size={22} />,
+    cardClass: 'bg-blue-50 border-blue-200 hover:bg-blue-100/80 hover:border-blue-400',
+    iconWrapClass: 'bg-blue-600 text-white shadow-xs',
+    titleClass: 'text-blue-950',
+    dividerClass: 'border-blue-200/70',
+    accentClass: 'text-blue-700',
+    arrowClass: 'text-blue-400 group-hover:text-blue-700',
+    ringClass: 'focus-visible:ring-blue-500',
   },
   {
     id: 'word2pdf',
-    title: 'Word to PDF Converter',
-    description: 'Convert Microsoft Word (.docx) documents into standard print-ready PDFs.',
+    title: 'Word to PDF',
+    description: 'Convert Microsoft Word documents into clean, universally viewable PDF files ready to print or share.',
+    formatLabel: 'DOCX → PDF',
     category: 'PDF Tools',
-    icon: <FileCode size={20} className="text-blue-600" />
+    icon: <FileCode size={22} />,
+    cardClass: 'bg-indigo-50 border-indigo-200 hover:bg-indigo-100/80 hover:border-indigo-400',
+    iconWrapClass: 'bg-indigo-600 text-white shadow-xs',
+    titleClass: 'text-indigo-950',
+    dividerClass: 'border-indigo-200/70',
+    accentClass: 'text-indigo-700',
+    arrowClass: 'text-indigo-400 group-hover:text-indigo-700',
+    ringClass: 'focus-visible:ring-indigo-500',
   },
   {
     id: 'pdfmerge',
     title: 'PDF Merger',
-    description: 'Combine and merge multiple PDF documents into a single organized file.',
+    description: 'Combine multiple separate PDF files into a single organized document in your preferred order.',
+    formatLabel: 'Multi PDF → PDF',
     category: 'PDF Tools',
-    icon: <Layers size={20} className="text-blue-600" />
+    icon: <Layers size={22} />,
+    cardClass: 'bg-sky-50 border-sky-200 hover:bg-sky-100/80 hover:border-sky-400',
+    iconWrapClass: 'bg-sky-600 text-white shadow-xs',
+    titleClass: 'text-sky-950',
+    dividerClass: 'border-sky-200/70',
+    accentClass: 'text-sky-700',
+    arrowClass: 'text-sky-400 group-hover:text-sky-700',
+    ringClass: 'focus-visible:ring-sky-500',
   },
   {
     id: 'pdfsplit',
     title: 'PDF Splitter',
-    description: 'Extract individual pages or custom page ranges (e.g. 1-3, 5) from PDF files.',
+    description: 'Extract specific pages or custom page ranges (such as 1–3, 5) from large PDF documents.',
+    formatLabel: 'PDF → Selected Pages',
     category: 'PDF Tools',
-    icon: <Scissors size={20} className="text-blue-600" />
+    icon: <Scissors size={22} />,
+    cardClass: 'bg-teal-50 border-teal-200 hover:bg-teal-100/80 hover:border-teal-400',
+    iconWrapClass: 'bg-teal-600 text-white shadow-xs',
+    titleClass: 'text-teal-950',
+    dividerClass: 'border-teal-200/70',
+    accentClass: 'text-teal-700',
+    arrowClass: 'text-teal-400 group-hover:text-teal-700',
+    ringClass: 'focus-visible:ring-teal-500',
   },
 
-  // Spreadsheet & Word Tools
+  // Word & Excel
   {
     id: 'word2excel',
-    title: 'Word to Excel Converter',
-    description: 'Extract tables, accounts, and lists from Word .docx into Excel .xlsx workbooks.',
+    title: 'Word to Excel',
+    description: 'Extract tables, registers, and structured lists from Word files into formatted Excel spreadsheets.',
+    formatLabel: 'DOCX → XLSX',
     category: 'Word & Excel',
-    icon: <FileSpreadsheet size={20} className="text-emerald-600" />,
-    badge: 'Popular'
+    icon: <FileSpreadsheet size={22} />,
+    cardClass: 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100/80 hover:border-emerald-400',
+    iconWrapClass: 'bg-emerald-600 text-white shadow-xs',
+    titleClass: 'text-emerald-950',
+    dividerClass: 'border-emerald-200/70',
+    accentClass: 'text-emerald-800',
+    arrowClass: 'text-emerald-400 group-hover:text-emerald-700',
+    ringClass: 'focus-visible:ring-emerald-500',
   },
   {
     id: 'excel2word',
-    title: 'Excel to Word Converter',
-    description: 'Convert Excel spreadsheets (.xlsx/.xls) into styled Microsoft Word tables.',
+    title: 'Excel to Word',
+    description: 'Transform Excel worksheets into neatly styled, printable Microsoft Word tables with landscape support.',
+    formatLabel: 'XLSX / XLS → DOCX',
     category: 'Word & Excel',
-    icon: <TableIcon size={20} className="text-emerald-600" />,
-    badge: 'Popular'
+    icon: <TableIcon size={22} />,
+    cardClass: 'bg-lime-50 border-lime-300/80 hover:bg-lime-100/80 hover:border-lime-500',
+    iconWrapClass: 'bg-lime-600 text-white shadow-xs',
+    titleClass: 'text-lime-950',
+    dividerClass: 'border-lime-300/70',
+    accentClass: 'text-lime-800',
+    arrowClass: 'text-lime-500 group-hover:text-lime-800',
+    ringClass: 'focus-visible:ring-lime-600',
   },
 
-  // Image Format Converter
+  // Image Format
   {
     id: 'imgconvert',
-    title: 'Image Converter (PNG ⇄ JPG ⇄ JPEG)',
-    description: 'Convert between PNG, JPG, and JPEG with custom compression & background fill.',
+    title: 'Image Converter',
+    description: 'Convert between PNG, JPG, and JPEG formats with quality sliders and background fill for transparency.',
+    formatLabel: 'PNG ⇄ JPG ⇄ JPEG',
     category: 'Image Format',
-    icon: <ImageIcon size={20} className="text-purple-600" />
-  }
+    icon: <ImageIcon size={22} />,
+    cardClass: 'bg-violet-50 border-violet-200 hover:bg-violet-100/80 hover:border-violet-400',
+    iconWrapClass: 'bg-violet-600 text-white shadow-xs',
+    titleClass: 'text-violet-950',
+    dividerClass: 'border-violet-200/70',
+    accentClass: 'text-violet-700',
+    arrowClass: 'text-violet-400 group-hover:text-violet-700',
+    ringClass: 'focus-visible:ring-violet-500',
+  },
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<Tab>('receipts');
+  const [activeTab, setActiveTab] = useState<Tab>('home');
+  const [selectedCategory, setSelectedCategory] = useState<'All' | ToolCategory>('All');
+  const [homeSearch, setHomeSearch] = useState<string>('');
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [menuSearch, setMenuSearch] = useState<string>('');
 
-  // Close menu on Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -157,302 +290,461 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const selectConverter = (id: Tab) => {
+  const openTool = (id: Tab) => {
     setActiveTab(id);
     setIsMenuOpen(false);
-    setSearchQuery('');
+    setMenuSearch('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const filteredConverters = ALL_CONVERTERS.filter((item) => {
-    if (!searchQuery.trim()) return true;
-    const query = searchQuery.toLowerCase();
-    return (
-      item.title.toLowerCase().includes(query) ||
-      item.description.toLowerCase().includes(query) ||
-      item.category.toLowerCase().includes(query)
+  const homeFilteredTools = useMemo(() => {
+    const q = homeSearch.trim().toLowerCase();
+    return ALL_TOOLS.filter((tool) => {
+      const matchesCat = selectedCategory === 'All' || tool.category === selectedCategory;
+      if (!matchesCat) return false;
+      if (!q) return true;
+      return (
+        tool.title.toLowerCase().includes(q) ||
+        tool.description.toLowerCase().includes(q) ||
+        tool.category.toLowerCase().includes(q) ||
+        tool.formatLabel.toLowerCase().includes(q)
+      );
+    });
+  }, [homeSearch, selectedCategory]);
+
+  const menuFilteredTools = useMemo(() => {
+    const q = menuSearch.trim().toLowerCase();
+    if (!q) return ALL_TOOLS;
+    return ALL_TOOLS.filter(
+      (tool) =>
+        tool.title.toLowerCase().includes(q) ||
+        tool.description.toLowerCase().includes(q) ||
+        tool.category.toLowerCase().includes(q) ||
+        tool.formatLabel.toLowerCase().includes(q)
     );
-  });
+  }, [menuSearch]);
 
-  const categories = ['Image to PDF', 'PDF Tools', 'Word & Excel', 'Image Format'] as const;
+  const activeTool = activeTab === 'home' ? undefined : ALL_TOOLS.find((t) => t.id === activeTab);
+  const showGroupedOnHome = selectedCategory === 'All' && !homeSearch.trim();
 
-  // Find info of currently selected converter if not on receipts
-  const currentConverter = ALL_CONVERTERS.find((c) => c.id === activeTab);
+  const renderToolCard = (tool: ToolItem) => (
+    <button
+      key={tool.id}
+      type="button"
+      onClick={() => openTool(tool.id)}
+      className={cn(
+        'group border rounded-2xl p-5 text-left flex flex-col h-full transition-all duration-150 hover:shadow-md hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
+        tool.cardClass,
+        tool.ringClass
+      )}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div
+          className={cn(
+            'w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105',
+            tool.iconWrapClass
+          )}
+        >
+          {tool.icon}
+        </div>
+        <ArrowRight
+          size={18}
+          className={cn(
+            'transition-all duration-150 group-hover:translate-x-0.5 mt-1 shrink-0',
+            tool.arrowClass
+          )}
+        />
+      </div>
+
+      <h3 className={cn('text-base font-bold mt-4', tool.titleClass)}>
+        {tool.title}
+      </h3>
+      <p className="text-sm text-neutral-700 leading-relaxed mt-1.5 flex-1">
+        {tool.description}
+      </p>
+
+      <div
+        className={cn(
+          'mt-4 pt-3 border-t flex items-center justify-between gap-2 text-xs',
+          tool.dividerClass
+        )}
+      >
+        <span className="text-neutral-700 font-medium truncate">{tool.formatLabel}</span>
+        <span
+          className={cn(
+            'font-semibold whitespace-nowrap shrink-0 group-hover:underline underline-offset-2',
+            tool.accentClass
+          )}
+        >
+          Open tool
+        </span>
+      </div>
+    </button>
+  );
 
   return (
     <div className="min-h-screen bg-neutral-50 flex flex-col font-sans text-neutral-900">
-      {/* Header with Postal Branding and Preparer Attribution */}
-      <header className="bg-red-600 border-b border-red-700 py-5 px-6 sm:px-8 flex flex-col sm:flex-row items-center justify-between shadow-sm gap-4 sm:gap-0">
-        <div className="flex items-center">
-          <div className="w-10 h-10 bg-yellow-400 text-red-700 rounded-xl flex items-center justify-center mr-4 shadow-sm shrink-0">
-            <FileText size={24} />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">Post Office Office & Document Tools</h1>
-            <p className="text-sm text-red-100 font-medium mt-0.5">
-              Receipts, PDF Tools, Word ⇄ Excel & Image to PDF Suite
-            </p>
-          </div>
-        </div>
-        <div className="text-center sm:text-right">
-          <p className="text-xs sm:text-sm text-red-100 font-medium bg-red-700/50 px-3 py-1.5 rounded-lg border border-red-500/30">
+      {/* Top Brand Banner */}
+      <header className="bg-red-600 border-b border-red-700 py-5 px-4 sm:px-8">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => openTool('home')}
+            className="flex items-center text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-300 rounded-xl"
+          >
+            <div className="w-10 h-10 bg-yellow-400 text-red-700 rounded-xl flex items-center justify-center mr-3.5 shrink-0">
+              <FileText size={22} />
+            </div>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white leading-tight">
+                Post Office Document &amp; Image Tools
+              </h1>
+              <p className="text-xs sm:text-sm text-red-100 font-medium mt-0.5">
+                Receipts, PDF utilities, Word &amp; Excel conversions, and image tools
+              </p>
+            </div>
+          </button>
+
+          <p className="text-xs sm:text-sm text-red-50 font-medium bg-red-700/50 px-3 py-1.5 rounded-lg border border-red-500/40 whitespace-nowrap">
             Prepared by Kalandi Charan Sahoo, PA, Dhenkanal RS SO
           </p>
         </div>
       </header>
 
-      {/* Navigation Bar: ONLY Menu (Three Lines) Button and Multi Receipt Printer Button */}
-      <div className="bg-white border-b border-neutral-200 sticky top-0 z-20 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8">
-          <div className="flex items-center justify-between py-2.5">
-            <div className="flex items-center space-x-2 sm:space-x-3">
-              {/* Menu (Three Lines) Button */}
-              <button
-                type="button"
-                onClick={() => setIsMenuOpen(true)}
-                aria-label="Open all converters menu"
-                className={cn(
-                  "py-2.5 px-3.5 sm:px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2.5 transition-all shadow-xs border",
-                  isMenuOpen
-                    ? "bg-neutral-900 text-white border-neutral-900"
-                    : "bg-neutral-100 text-neutral-800 hover:bg-neutral-200 border-neutral-300/80 active:scale-[0.98]"
-                )}
-              >
-                <Menu size={19} className="text-red-600" />
-                <span className="tracking-wide">All Converters Menu</span>
-                <span className="text-[10px] bg-red-600 text-white px-1.5 py-0.5 rounded-md font-bold uppercase">
-                  9 Tools
-                </span>
-              </button>
+      {/* Sticky Navigation Bar */}
+      <nav className="bg-white border-b border-neutral-200 sticky top-0 z-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setIsMenuOpen(true)}
+              aria-label="Open all converters menu"
+              className="py-2 px-3 rounded-lg font-semibold text-xs sm:text-sm flex items-center gap-2 text-neutral-800 bg-neutral-100 hover:bg-neutral-200 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Menu size={18} className="text-red-600" />
+              <span>Menu</span>
+            </button>
 
-              {/* ONLY Multi-Receipt Printer Button in the navigation bar */}
-              <button
-                type="button"
-                onClick={() => setActiveTab('receipts')}
-                className={cn(
-                  "py-2.5 px-3.5 sm:px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 whitespace-nowrap transition-all shadow-xs shrink-0",
-                  activeTab === 'receipts'
-                    ? "bg-red-600 text-white shadow-red-600/20"
-                    : "text-neutral-700 bg-white hover:bg-neutral-100 border border-neutral-200 hover:border-neutral-300"
-                )}
-              >
-                <Grid size={18} className={activeTab === 'receipts' ? "text-white" : "text-neutral-500"} />
-                <span>Multi-Receipt Printer</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => openTool('home')}
+              className={cn(
+                'py-2 px-3 rounded-lg font-semibold text-xs sm:text-sm flex items-center gap-2 transition-colors whitespace-nowrap shrink-0',
+                activeTab === 'home'
+                  ? 'bg-red-600 text-white'
+                  : 'text-neutral-700 hover:bg-neutral-100'
+              )}
+            >
+              <LayoutGrid size={16} />
+              <span>All Tools</span>
+            </button>
 
-            {/* Current Active Converter Indicator / Switcher */}
-            {activeTab !== 'receipts' && currentConverter && (
-              <div className="hidden md:flex items-center gap-2 bg-neutral-100/90 py-1.5 px-3 rounded-xl border border-neutral-200 text-xs">
-                <span className="text-neutral-500 font-medium">Active Converter:</span>
-                <span className="font-bold text-neutral-800 flex items-center gap-1.5">
-                  {currentConverter.title}
-                </span>
+            <button
+              type="button"
+              onClick={() => openTool('receipts')}
+              className={cn(
+                'py-2 px-3 rounded-lg font-semibold text-xs sm:text-sm flex items-center gap-2 transition-colors whitespace-nowrap shrink-0',
+                activeTab === 'receipts'
+                  ? 'bg-red-600 text-white'
+                  : 'text-neutral-700 hover:bg-neutral-100'
+              )}
+            >
+              <Grid size={16} />
+              <span>Multi-Receipt Printer</span>
+            </button>
+          </div>
+
+          {activeTool && (
+            <button
+              type="button"
+              onClick={() => openTool('home')}
+              className="hidden md:flex items-center gap-1.5 text-xs font-semibold text-neutral-600 hover:text-red-600 transition-colors whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft size={14} />
+              <span>Back to all tools</span>
+            </button>
+          )}
+        </div>
+      </nav>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-8">
+        {activeTab === 'home' ? (
+          <div className="space-y-8">
+            {/* Home Header + Search & Category Filter */}
+            <section className="flex flex-col gap-5">
+              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                <div className="max-w-2xl">
+                  <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900 [text-wrap:balance]">
+                    Choose a tool to get started
+                  </h2>
+                  <p className="text-sm sm:text-base text-neutral-600 mt-1.5">
+                    All {ALL_TOOLS.length} postal receipt, document, spreadsheet, and image converters run directly in your browser.
+                  </p>
+                </div>
+
+                {/* Live Search */}
+                <div className="relative w-full lg:w-80 shrink-0">
+                  <Search
+                    size={17}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none"
+                  />
+                  <input
+                    type="search"
+                    value={homeSearch}
+                    onChange={(e) => setHomeSearch(e.target.value)}
+                    placeholder="Search converters or formats..."
+                    aria-label="Search converters or formats"
+                    className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-neutral-200 rounded-xl focus:outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100 transition-colors placeholder:text-neutral-400"
+                  />
+                </div>
+              </div>
+
+              {/* Interactive Category Filter Controls */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {(['All', ...CATEGORIES] as const).map((cat) => {
+                  const isActive = selectedCategory === cat;
+                  const count =
+                    cat === 'All'
+                      ? ALL_TOOLS.length
+                      : ALL_TOOLS.filter((t) => t.category === cat).length;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setSelectedCategory(cat)}
+                      className={cn(
+                        'px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 tabular-nums',
+                        isActive
+                          ? 'bg-neutral-900 text-white'
+                          : 'bg-white text-neutral-600 border border-neutral-200 hover:text-neutral-900 hover:border-neutral-300'
+                      )}
+                    >
+                      {cat === 'All' ? `All Tools (${count})` : `${cat} (${count})`}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* All Converter Cards Grid */}
+            {homeFilteredTools.length === 0 ? (
+              <div className="bg-white border border-neutral-200 rounded-2xl py-14 px-6 text-center">
+                <p className="text-base font-semibold text-neutral-900">
+                  No tools match &ldquo;{homeSearch}&rdquo;
+                </p>
+                <p className="text-sm text-neutral-500 mt-1">
+                  Try searching for PDF, Word, Excel, JPG, PNG, merge, split, or receipt.
+                </p>
                 <button
-                  onClick={() => setIsMenuOpen(true)}
-                  className="ml-2 text-red-600 hover:text-red-700 font-semibold underline underline-offset-2 hover:bg-red-50 px-2 py-0.5 rounded"
+                  type="button"
+                  onClick={() => {
+                    setHomeSearch('');
+                    setSelectedCategory('All');
+                  }}
+                  className="mt-4 px-4 py-2 text-sm font-semibold rounded-lg bg-red-600 text-white hover:bg-red-700 transition-colors"
                 >
-                  Change Tool
+                  Show all tools
                 </button>
               </div>
+            ) : showGroupedOnHome ? (
+              <div className="space-y-9">
+                {CATEGORIES.map((category) => {
+                  const tools = ALL_TOOLS.filter((t) => t.category === category);
+                  return (
+                    <section key={category} aria-labelledby={`cat-${category}`}>
+                      <div className="flex items-baseline gap-2.5 mb-4 pb-2 border-b border-neutral-200">
+                        <h3
+                          id={`cat-${category}`}
+                          className="text-lg font-bold tracking-tight text-neutral-900"
+                        >
+                          {category}
+                        </h3>
+                        <span className="text-xs text-neutral-500 font-medium tabular-nums">
+                          {tools.length} {tools.length === 1 ? 'tool' : 'tools'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                        {tools.map(renderToolCard)}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            ) : (
+              <section>
+                <div className="flex items-baseline gap-2.5 mb-4 pb-2 border-b border-neutral-200">
+                  <h3 className="text-lg font-bold tracking-tight text-neutral-900">
+                    {selectedCategory === 'All' ? 'Search results' : selectedCategory}
+                  </h3>
+                  <span className="text-xs text-neutral-500 font-medium tabular-nums">
+                    {homeFilteredTools.length} {homeFilteredTools.length === 1 ? 'tool' : 'tools'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {homeFilteredTools.map(renderToolCard)}
+                </div>
+              </section>
             )}
           </div>
-        </div>
-      </div>
+        ) : (
+          <div className="space-y-5">
+            {/* Active Tool Breadcrumb */}
+            {activeTool && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-neutral-200">
+                <div className="flex items-center gap-2 text-sm min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => openTool('home')}
+                    className="inline-flex items-center gap-1.5 text-neutral-600 hover:text-red-600 font-medium transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <ArrowLeft size={16} />
+                    <span>All Tools</span>
+                  </button>
+                  <span className="text-neutral-300" aria-hidden="true">/</span>
+                  <span className="text-neutral-500 hidden sm:inline whitespace-nowrap">
+                    {activeTool.category}
+                  </span>
+                  <span className="text-neutral-300 hidden sm:inline" aria-hidden="true">/</span>
+                  <span className="font-semibold text-neutral-900 truncate">
+                    {activeTool.title}
+                  </span>
+                </div>
+                <span className="text-xs text-neutral-500 font-medium whitespace-nowrap">
+                  {activeTool.formatLabel}
+                </span>
+              </div>
+            )}
 
-      {/* Breadcrumb banner on small screens when a converter is active */}
-      {activeTab !== 'receipts' && currentConverter && (
-        <div className="md:hidden bg-red-50 border-b border-red-200 px-4 py-2 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-1.5 text-red-900 font-semibold truncate">
-            <span>Tool:</span>
-            <span className="truncate">{currentConverter.title}</span>
+            {/* Tool Workspace */}
+            {activeTab === 'receipts' && <MultiReceipt />}
+            {activeTab === 'acg17' && <ACG17Receipt />}
+            {activeTab === 'jpg2pdf' && <ImageToPdf key="jpg2pdf" initialPreset="jpg" />}
+            {activeTab === 'png2pdf' && <ImageToPdf key="png2pdf" initialPreset="png" />}
+            {activeTab === 'img2pdf' && <ImageToPdf key="img2pdf" initialPreset="all" />}
+            {activeTab === 'pdf2word' && <PdfToWord />}
+            {activeTab === 'word2pdf' && <WordToPdf />}
+            {activeTab === 'pdfmerge' && <PdfMerger />}
+            {activeTab === 'pdfsplit' && <PdfSplitter />}
+            {activeTab === 'imgconvert' && <ImageConverter />}
+            {activeTab === 'word2excel' && <WordToExcel />}
+            {activeTab === 'excel2word' && <ExcelToWord />}
           </div>
-          <button
-            onClick={() => setIsMenuOpen(true)}
-            className="text-red-700 font-bold underline shrink-0 ml-2"
-          >
-            Switch
-          </button>
-        </div>
-      )}
-
-      {/* Main App Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-8">
-        {activeTab === 'receipts' && <MultiReceipt />}
-        {activeTab === 'jpg2pdf' && <ImageToPdf key="jpg2pdf" initialPreset="jpg" />}
-        {activeTab === 'png2pdf' && <ImageToPdf key="png2pdf" initialPreset="png" />}
-        {activeTab === 'img2pdf' && <ImageToPdf key="img2pdf" initialPreset="all" />}
-        {activeTab === 'pdf2word' && <PdfToWord />}
-        {activeTab === 'word2pdf' && <WordToPdf />}
-        {activeTab === 'pdfmerge' && <PdfMerger />}
-        {activeTab === 'pdfsplit' && <PdfSplitter />}
-        {activeTab === 'imgconvert' && <ImageConverter />}
-        {activeTab === 'word2excel' && <WordToExcel />}
-        {activeTab === 'excel2word' && <ExcelToWord />}
+        )}
       </main>
 
-      {/* All Converters Drawer / Menu (Three Lines Modal) */}
+      {/* Quiet Footer */}
+      <footer className="border-t border-neutral-200 bg-white py-4 px-4 sm:px-8 mt-auto">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-neutral-500">
+          <span>Prepared by Kalandi Charan Sahoo, PA, Dhenkanal RS SO</span>
+          <span>All files are processed locally in your browser</span>
+        </div>
+      </footer>
+
+      {/* Slide-out / Modal Converters Menu (Three Lines Button) */}
       {isMenuOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
-          {/* Backdrop */}
-          <div 
-            className="fixed inset-0 bg-neutral-900/60 backdrop-blur-xs transition-opacity"
+          <div
+            className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs"
             onClick={() => setIsMenuOpen(false)}
           />
 
-          {/* Menu Dialog Panel */}
-          <div className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-neutral-200 z-10 flex flex-col max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            {/* Modal Header */}
-            <div className="p-5 sm:p-6 border-b border-neutral-200 flex items-center justify-between bg-neutral-50/80">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-red-600 text-white rounded-xl shadow-xs">
-                  <Menu size={22} />
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold text-neutral-900 flex items-center gap-2">
-                    <span>All Converters & Tools</span>
-                    <span className="text-xs bg-red-100 text-red-700 font-bold px-2 py-0.5 rounded-full">
-                      Full Office Suite
-                    </span>
-                  </h2>
-                  <p className="text-xs text-neutral-500 mt-0.5">
-                    Select any converter below to immediately switch and start processing files.
-                  </p>
-                </div>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="All converters and tools"
+            className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-neutral-200 z-10 flex flex-col max-h-[88vh] overflow-hidden"
+          >
+            <div className="p-5 sm:px-6 border-b border-neutral-200 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-neutral-900">All Converters &amp; Tools</h2>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Jump directly to any tool or return to the home page card grid.
+                </p>
               </div>
-
               <button
                 type="button"
                 onClick={() => setIsMenuOpen(false)}
-                className="p-2 text-neutral-400 hover:text-neutral-700 hover:bg-neutral-200/60 rounded-xl transition-colors"
                 aria-label="Close menu"
+                className="p-2 text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 rounded-lg transition-colors"
               >
-                <X size={22} />
+                <X size={20} />
               </button>
             </div>
 
-            {/* Search Box */}
-            <div className="p-4 sm:px-6 border-b border-neutral-200 bg-white">
-              <div className="relative">
-                <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
-                <input
-                  type="text"
-                  placeholder="Search converters (e.g. PDF, Word, Excel, JPG, PNG, Merge, Split)..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  autoFocus
-                  className="w-full pl-10 pr-4 py-2.5 text-sm bg-neutral-50 border border-neutral-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all placeholder:text-neutral-400"
+            <div className="p-4 sm:px-6 border-b border-neutral-200 bg-neutral-50 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <div className="relative flex-1">
+                <Search
+                  size={17}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none"
                 />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-neutral-400 hover:text-neutral-600 bg-neutral-200 px-1.5 py-0.5 rounded"
-                  >
-                    Clear
-                  </button>
-                )}
+                <input
+                  type="search"
+                  value={menuSearch}
+                  onChange={(e) => setMenuSearch(e.target.value)}
+                  placeholder="Search PDF, Word, Excel, JPG, PNG, receipt..."
+                  autoFocus
+                  className="w-full pl-10 pr-4 py-2 text-sm bg-white border border-neutral-200 rounded-lg focus:outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
+                />
               </div>
+              <button
+                type="button"
+                onClick={() => openTool('home')}
+                className="px-4 py-2 text-sm font-semibold rounded-lg border border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-100 transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+              >
+                <LayoutGrid size={16} />
+                <span>Home Grid</span>
+              </button>
             </div>
 
-            {/* Converters Grid by Category */}
             <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
-              {/* Quick Link to Multi-Receipt Printer */}
-              <div 
-                onClick={() => selectConverter('receipts')}
-                className={cn(
-                  "p-4 rounded-xl border flex items-center justify-between cursor-pointer transition-all",
-                  activeTab === 'receipts'
-                    ? "bg-red-50 border-red-500 ring-1 ring-red-500"
-                    : "bg-neutral-50 border-neutral-200 hover:bg-neutral-100 hover:border-neutral-300"
-                )}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-yellow-400 text-red-800 rounded-xl font-bold">
-                    <Grid size={22} />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-neutral-900 flex items-center gap-2">
-                      <span>Multi-Receipt Printer</span>
-                      <span className="text-[10px] bg-red-600 text-white font-bold px-1.5 py-0.2 rounded uppercase">
-                        Primary Nav
-                      </span>
-                    </h3>
-                    <p className="text-xs text-neutral-500 mt-0.5">
-                      Optimize postal receipts into 4-in-1 or 6-in-1 A4 sheet layout for efficient printing.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 text-xs font-bold text-red-600">
-                  <span>Open Tool</span>
-                  <ChevronRight size={16} />
-                </div>
-              </div>
-
-              {filteredConverters.length === 0 ? (
-                <div className="py-12 text-center text-neutral-500">
-                  <p className="text-base font-semibold">No converters found matching "{searchQuery}"</p>
-                  <p className="text-xs mt-1">Try searching for keywords like "pdf", "jpg", "excel", or "word".</p>
-                </div>
+              {menuFilteredTools.length === 0 ? (
+                <p className="py-10 text-center text-sm text-neutral-500">
+                  No converters found matching &ldquo;{menuSearch}&rdquo;.
+                </p>
               ) : (
-                categories.map((category) => {
-                  const items = filteredConverters.filter((item) => item.category === category);
+                CATEGORIES.map((category) => {
+                  const items = menuFilteredTools.filter((t) => t.category === category);
                   if (items.length === 0) return null;
-
                   return (
                     <div key={category} className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-xs font-bold tracking-wider uppercase text-neutral-500 flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-red-600 inline-block" />
-                          <span>{category}</span>
-                        </h3>
-                        <span className="text-[11px] font-medium text-neutral-400">
-                          {items.length} {items.length === 1 ? 'tool' : 'tools'}
-                        </span>
-                      </div>
-
+                      <h3 className="text-xs font-bold text-neutral-500 tracking-wide">
+                        {category} · {items.length}
+                      </h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {items.map((item) => {
-                          const isSelected = activeTab === item.id;
+                        {items.map((tool) => {
+                          const isCurrent = activeTab === tool.id;
                           return (
                             <button
-                              key={item.id}
+                              key={tool.id}
                               type="button"
-                              onClick={() => selectConverter(item.id)}
+                              onClick={() => openTool(tool.id)}
                               className={cn(
-                                "text-left p-4 rounded-xl border transition-all flex items-start gap-3.5 group",
-                                isSelected
-                                  ? "bg-red-50/70 border-red-500 shadow-xs ring-1 ring-red-500"
-                                  : "bg-white border-neutral-200 hover:border-red-300 hover:shadow-xs hover:bg-neutral-50/50"
+                                'group text-left p-3.5 rounded-xl border transition-all flex items-center gap-3',
+                                tool.cardClass,
+                                isCurrent && 'ring-2 ring-neutral-900/20'
                               )}
                             >
-                              <div className={cn(
-                                "p-2.5 rounded-xl shrink-0 transition-colors",
-                                isSelected ? "bg-red-600 text-white" : "bg-neutral-100 group-hover:bg-red-100"
-                              )}>
-                                {item.icon}
+                              <div
+                                className={cn(
+                                  'w-10 h-10 rounded-lg flex items-center justify-center shrink-0',
+                                  tool.iconWrapClass
+                                )}
+                              >
+                                {tool.icon}
                               </div>
-
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center justify-between gap-1">
-                                  <h4 className={cn(
-                                    "font-bold text-sm truncate",
-                                    isSelected ? "text-red-900" : "text-neutral-800 group-hover:text-red-700"
-                                  )}>
-                                    {item.title}
-                                  </h4>
-                                  {item.badge && (
-                                    <span className="text-[10px] bg-red-100 text-red-700 font-bold px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0">
-                                      {item.badge}
-                                    </span>
-                                  )}
+                              <div className="min-w-0 flex-1">
+                                <div className={cn('font-semibold text-sm truncate', tool.titleClass)}>
+                                  {tool.title}
                                 </div>
-                                <p className="text-xs text-neutral-500 mt-1 line-clamp-2 leading-relaxed">
-                                  {item.description}
-                                </p>
+                                <div className="text-xs text-neutral-700 truncate mt-0.5">
+                                  {tool.formatLabel}
+                                </div>
                               </div>
-
-                              <div className="text-neutral-300 group-hover:text-red-600 transition-colors shrink-0 self-center">
-                                <ArrowRight size={16} />
-                              </div>
+                              <ArrowRight
+                                size={15}
+                                className={cn('shrink-0 transition-transform group-hover:translate-x-0.5', tool.arrowClass)}
+                              />
                             </button>
                           );
                         })}
@@ -461,18 +753,6 @@ export default function App() {
                   );
                 })
               )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 px-6 bg-neutral-50 border-t border-neutral-200 flex items-center justify-between text-xs text-neutral-500">
-              <span className="hidden sm:inline">Tip: Press <kbd className="px-1.5 py-0.5 bg-neutral-200 rounded text-neutral-700 font-mono text-[10px]">Esc</kbd> anytime to close this menu.</span>
-              <button
-                type="button"
-                onClick={() => setIsMenuOpen(false)}
-                className="ml-auto font-semibold text-neutral-700 hover:text-neutral-900 px-3 py-1.5 rounded-lg hover:bg-neutral-200/70 transition-colors"
-              >
-                Close Menu
-              </button>
             </div>
           </div>
         </div>
