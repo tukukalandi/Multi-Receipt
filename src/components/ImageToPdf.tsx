@@ -19,8 +19,9 @@ import {
   FileImage
 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { isHeicFile, isSupportedImageFile, loadAnyImage } from '../lib/imageUtils';
 
-export type ImageToPdfPreset = 'all' | 'jpg' | 'png';
+export type ImageToPdfPreset = 'all' | 'jpg' | 'png' | 'heic';
 
 interface ImageItem {
   id: string;
@@ -63,11 +64,14 @@ export default function ImageToPdf({ initialPreset = 'all' }: ImageToPdfProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Accepted formats based on current preset
-  const acceptTypes = preset === 'jpg' 
-    ? 'image/jpeg,image/jpg' 
-    : preset === 'png' 
-      ? 'image/png' 
-      : 'image/jpeg,image/jpg,image/png,image/webp';
+  const acceptTypes =
+    preset === 'jpg'
+      ? 'image/jpeg,image/jpg,.jpg,.jpeg,.jfif'
+      : preset === 'png'
+        ? 'image/png,.png'
+        : preset === 'heic'
+          ? '.heic,.heif,image/heic,image/heif'
+          : 'image/jpeg,image/jpg,image/png,image/webp,.jfif,.heic,.heif,.svg';
 
   const formatFileSize = (bytes: number): string => {
     if (bytes === 0) return '0 B';
@@ -77,24 +81,25 @@ export default function ImageToPdf({ initialPreset = 'all' }: ImageToPdfProps) {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   };
 
-  const handleFiles = useCallback((fileList: FileList | File[]) => {
+  const handleFiles = useCallback(async (fileList: FileList | File[]) => {
     const validFiles: File[] = [];
     const filesArray = Array.from(fileList);
 
     for (const file of filesArray) {
       const type = file.type.toLowerCase();
       const name = file.name.toLowerCase();
-      const isJpg = type === 'image/jpeg' || name.endsWith('.jpg') || name.endsWith('.jpeg');
+      const isJpg =
+        type === 'image/jpeg' ||
+        name.endsWith('.jpg') ||
+        name.endsWith('.jpeg') ||
+        name.endsWith('.jfif');
       const isPng = type === 'image/png' || name.endsWith('.png');
-      const isWebp = type === 'image/webp' || name.endsWith('.webp');
+      const isHeic = isHeicFile(file);
 
-      if (preset === 'jpg' && !isJpg) {
-        continue;
-      }
-      if (preset === 'png' && !isPng) {
-        continue;
-      }
-      if (isJpg || isPng || isWebp) {
+      if (preset === 'jpg' && !isJpg) continue;
+      if (preset === 'png' && !isPng) continue;
+      if (preset === 'heic' && !isHeic) continue;
+      if (isSupportedImageFile(file)) {
         validFiles.push(file);
       }
     }
@@ -104,8 +109,10 @@ export default function ImageToPdf({ initialPreset = 'all' }: ImageToPdfProps) {
         setError('Please select valid JPG / JPEG image files.');
       } else if (preset === 'png') {
         setError('Please select valid PNG image files.');
+      } else if (preset === 'heic') {
+        setError('Please select valid HEIC / HEIF image files.');
       } else {
-        setError('Please select valid JPG, JPEG, or PNG image files.');
+        setError('Please select valid JPG, PNG, WEBP, JFIF, HEIC, or SVG image files.');
       }
       return;
     }
@@ -114,29 +121,35 @@ export default function ImageToPdf({ initialPreset = 'all' }: ImageToPdfProps) {
     setOutputUrl(null);
     setOutputBlob(null);
 
-    // Load image items with dimensions
-    validFiles.forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const url = e.target?.result as string;
-        const img = new Image();
-        img.onload = () => {
-          const newItem: ImageItem = {
-            id: Math.random().toString(36).substring(2, 9),
-            file,
-            previewUrl: url,
-            name: file.name,
-            size: file.size,
-            width: img.naturalWidth,
-            height: img.naturalHeight,
-            type: file.type || (file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg')
-          };
-          setImages((prev) => [...prev, newItem]);
+    for (const file of validFiles) {
+      try {
+        const decoded = await loadAnyImage(file);
+        const usableFile = isHeicFile(file)
+          ? new File([decoded.blob], file.name.replace(/\.(heic|heif)$/i, '.png'), {
+              type: 'image/png',
+            })
+          : file;
+
+        const newItem: ImageItem = {
+          id: Math.random().toString(36).substring(2, 9),
+          file: usableFile,
+          previewUrl: decoded.dataUrl,
+          name: file.name,
+          size: file.size,
+          width: decoded.width,
+          height: decoded.height,
+          type: usableFile.type || (file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg'),
         };
-        img.src = url;
-      };
-      reader.readAsDataURL(file);
-    });
+        setImages((prev) => [...prev, newItem]);
+      } catch (err) {
+        console.error(err);
+        setError(
+          err instanceof Error
+            ? `Could not decode ${file.name}: ${err.message}`
+            : `Could not decode ${file.name}.`
+        );
+      }
+    }
   }, [preset]);
 
   const onDragOver = useCallback((e: React.DragEvent) => {
@@ -410,16 +423,22 @@ export default function ImageToPdf({ initialPreset = 'all' }: ImageToPdfProps) {
                 <FileImage size={20} />
               </span>
               <h2 className="text-xl font-bold text-neutral-800">
-                {preset === 'jpg' ? 'JPG / JPEG to PDF Converter' : preset === 'png' ? 'PNG to PDF Converter' : 'Image to PDF Converter'}
+                {preset === 'jpg'
+                  ? 'JPG / JPEG to PDF Converter'
+                  : preset === 'png'
+                    ? 'PNG to PDF Converter'
+                    : preset === 'heic'
+                      ? 'HEIC to PDF Converter'
+                      : 'Image to PDF Converter'}
               </h2>
             </div>
             <p className="text-sm text-neutral-500 mt-1">
-              Convert your photos, scanned forms, receipts, and images into clean, professional PDF documents.
+              Convert your photos, scanned forms, receipts, and HEIC/WEBP/PNG/JPG images into clean PDF documents.
             </p>
           </div>
 
           {/* Quick Preset Selector */}
-          <div className="flex items-center bg-neutral-100 p-1 rounded-xl self-stretch sm:self-auto">
+          <div className="flex flex-wrap items-center bg-neutral-100 p-1 rounded-xl self-stretch sm:self-auto gap-1">
             <button
               onClick={() => {
                 setPreset('all');
@@ -446,7 +465,7 @@ export default function ImageToPdf({ initialPreset = 'all' }: ImageToPdfProps) {
                   : "text-neutral-600 hover:text-neutral-900"
               )}
             >
-              JPG / JPEG to PDF
+              JPG / JPEG
             </button>
             <button
               onClick={() => {
@@ -460,7 +479,21 @@ export default function ImageToPdf({ initialPreset = 'all' }: ImageToPdfProps) {
                   : "text-neutral-600 hover:text-neutral-900"
               )}
             >
-              PNG to PDF
+              PNG
+            </button>
+            <button
+              onClick={() => {
+                setPreset('heic');
+                setError(null);
+              }}
+              className={cn(
+                "px-3 py-1.5 text-xs font-semibold rounded-lg transition-all",
+                preset === 'heic' 
+                  ? "bg-red-600 text-white shadow-xs" 
+                  : "text-neutral-600 hover:text-neutral-900"
+              )}
+            >
+              HEIC
             </button>
           </div>
         </div>
@@ -494,11 +527,13 @@ export default function ImageToPdf({ initialPreset = 'all' }: ImageToPdfProps) {
               </div>
               <div>
                 <p className="text-base font-semibold text-neutral-800">
-                  {preset === 'jpg' 
-                    ? 'Click to upload or drag & drop JPG / JPEG images' 
+                  {preset === 'jpg'
+                    ? 'Click to upload or drag & drop JPG / JPEG / JFIF images'
                     : preset === 'png'
                       ? 'Click to upload or drag & drop PNG images'
-                      : 'Click to upload or drag & drop JPG, JPEG, or PNG images'}
+                      : preset === 'heic'
+                        ? 'Click to upload or drag & drop HEIC / HEIF photos'
+                        : 'Click to upload or drag & drop JPG, PNG, WEBP, JFIF, HEIC, or SVG images'}
                 </p>
                 <p className="text-xs text-neutral-500 mt-1">
                   Upload single or multiple images to combine into one PDF document.
